@@ -26,6 +26,13 @@ Le serveur FastAPI agit comme un chef d'orchestre :
     *   **Llama 3.3 (70b)** : Génération de récits de voyage complexes pour l'export PDF.
 *   **Contextualisation Temps Réel** : Intégration de l'API **OpenWeatherMap** pour fournir des conseils basés sur la météo actuelle (ex: suggestions d'activités "indoor" en cas de pluie).
 
+Les descriptions de `/recommend` sont réutilisées pendant une heure pour une
+même ville et une même catégorie. Rouvrir la fiche d’une ville avec la même
+météo dans les dix minutes évite aussi une nouvelle génération. Un changement
+de météo déclenche une autre demande. Chaque cache garde au plus 128 entrées
+en mémoire par processus et se vide au redémarrage. Le texte de secours
+n’est pas conservé. Les appels météo et les récits PDF restent indépendants.
+
 ### 4. Frontend : React 19 & UX de Slide
 L'interface a été pensée comme une **Single Page Application (SPA)** fluide :
 *   **Vite.js** : Choix motivé par la rapidité de build et l'efficacité du HMR (Hot Module Replacement).

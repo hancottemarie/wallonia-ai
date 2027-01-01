@@ -4,6 +4,8 @@ import json
 import random
 import requests
 from pathlib import Path
+from threading import Condition
+from cachetools import TTLCache, cached
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -50,7 +52,16 @@ def load_data():
 def get_ai_recommendation(city_name: str, category: str):
     """Génère une description via Llama 3"""
     try:
-        prompt = f"""
+        return _generate_recommendation(city_name, category)
+    except Exception as e:
+        print(f"Error AI: {e}")
+        return "A wonderful hidden gem in Wallonia waiting to be explored."
+
+
+# Le repli reste hors du cache pour permettre une nouvelle tentative.
+@cached(cache=TTLCache(maxsize=128, ttl=3600), condition=Condition())
+def _generate_recommendation(city_name: str, category: str):
+    prompt = f"""
 Act as a luxury travel agent in Wallonia.
 The user wants a {category} trip.
 Give 2 sentences for {city_name}.
@@ -58,14 +69,15 @@ Sentence 1: Why it's a hidden gem.
 Sentence 2: A specific local tip (a dish to eat or a street to see).
 Be witty and professional.
 """
-        chat_completion = client.chat.completions.create(
-            messages=[{"role": "user", "content": prompt}],
-            model="llama-3.1-8b-instant",
-        )
-        return chat_completion.choices[0].message.content
-    except Exception as e:
-        print(f"Error AI: {e}")
-        return "A wonderful hidden gem in Wallonia waiting to be explored."
+    chat_completion = client.chat.completions.create(
+        messages=[{"role": "user", "content": prompt}],
+        model="llama-3.1-8b-instant",
+    )
+    description = chat_completion.choices[0].message.content
+    if not description or not description.strip():
+        raise ValueError("Description vide")
+    return description
+
 
 # On change le paramètre pour prendre lat et lng au lieu de city_name
 def get_weather_by_coords(lat: float, lng: float):
@@ -197,7 +209,8 @@ Reste concis mais riche en détails.
         return {"story": "Un voyage extraordinaire vous attend à travers les paysages pittoresques de la Wallonie."}
 
 @app.get("/city-details/{city_name}")
-async def get_city_details(city_name: str, weather: str):
+@cached(cache=TTLCache(maxsize=128, ttl=600), condition=Condition())
+def get_city_details(city_name: str, weather: str):
     prompt = f"""
     Agis comme un rédacteur de blog voyage luxe pour Visit Wallonia.
     Rédige une fiche pour la ville de {city_name}. La météo actuelle est : {weather}.
@@ -215,4 +228,7 @@ async def get_city_details(city_name: str, weather: str):
         response_format={"type": "json_object"}
     )
 
-    return json.loads(completion.choices[0].message.content)
+    details = json.loads(completion.choices[0].message.content)
+    if not isinstance(details, dict) or not details.get("intro_blog"):
+        raise ValueError("Fiche sans introduction")
+    return details
